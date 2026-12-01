@@ -6,7 +6,10 @@ def detect_brute_force(events, threshold=5, window_minutes=5):
     failed_attempts = defaultdict(list)
 
     for event in events:
-        if event["event"] == "FAILED_LOGIN":
+        if (
+        event["event"] == "FAILED_LOGIN"
+        and event.get("logon_type") != 10
+    ):
             key = (event["ip"], event["user"])
 
             failed_attempts[key].append(
@@ -41,6 +44,48 @@ def detect_brute_force(events, threshold=5, window_minutes=5):
 
     return alerts
 
+
+def detect_rdp_brute_force(events, threshold=5, window_minutes=5):
+    failed_attempts = defaultdict(list)
+
+    for event in events:
+        if (
+            event["event"] == "FAILED_LOGIN"
+            and event.get("logon_type") == 10
+        ):
+            key = (event["ip"], event["user"])
+
+            failed_attempts[key].append(
+                event["timestamp"]
+            )
+
+    alerts = []
+
+    for (ip, user), timestamps in failed_attempts.items():
+        timestamps.sort()
+
+        left = 0
+
+        for right in range(len(timestamps)):
+            while (
+                timestamps[right] - timestamps[left]
+            ).total_seconds() > window_minutes * 60:
+                left += 1
+
+            attempts = right - left + 1
+
+            if attempts >= threshold:
+                alerts.append({
+                    "ip": ip,
+                    "user": user,
+                    "attempts": attempts,
+                    "first_seen": timestamps[left],
+                    "last_seen": timestamps[right],
+                    "type": "RDP_BRUTE_FORCE"
+                })
+                break
+
+    return alerts
 
 
 def detect_success_after_failures(events, threshold=3, window_minutes=5):

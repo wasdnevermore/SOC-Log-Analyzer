@@ -4,18 +4,26 @@ from detector import (
     detect_brute_force,
     detect_success_after_failures,
     detect_password_spraying,
-    detect_multiple_ips_for_user
+    detect_multiple_ips_for_user,
+    detect_rdp_brute_force
 )
 
 
 
-def create_event(event_type, ip, seconds, user="admin"):
+def create_event(
+    event_type,
+    ip,
+    seconds,
+    user="admin",
+    logon_type=None
+):
     return {
         "timestamp": datetime(2026, 12, 1, 9, 0, 0)
         + timedelta(seconds=seconds),
         "event": event_type,
         "user": user,
-        "ip": ip
+        "ip": ip,
+        "logon_type": logon_type
     }
 
 
@@ -253,3 +261,83 @@ def test_password_spraying_not_detected_as_brute_force():
     assert brute_force_alerts == []
     assert len(spraying_alerts) == 1
     assert spraying_alerts[0]["type"] == "PASSWORD_SPRAYING"
+
+def test_detect_rdp_brute_force():
+    events = [
+        create_event(
+            "FAILED_LOGIN",
+            "192.168.1.15",
+            0,
+            logon_type=10
+        ),
+        create_event(
+            "FAILED_LOGIN",
+            "192.168.1.15",
+            5,
+            logon_type=10
+        ),
+        create_event(
+            "FAILED_LOGIN",
+            "192.168.1.15",
+            10,
+            logon_type=10
+        ),
+        create_event(
+            "FAILED_LOGIN",
+            "192.168.1.15",
+            15,
+            logon_type=10
+        ),
+        create_event(
+            "FAILED_LOGIN",
+            "192.168.1.15",
+            20,
+            logon_type=10
+        )
+    ]
+
+    alerts = detect_rdp_brute_force(events)
+
+    assert len(alerts) == 1
+    assert alerts[0]["type"] == "RDP_BRUTE_FORCE"
+    assert alerts[0]["ip"] == "192.168.1.15"
+    assert alerts[0]["user"] == "admin"
+    assert alerts[0]["attempts"] == 5
+
+def test_no_rdp_brute_force_for_network_logins():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.15", 0, logon_type=3),
+        create_event("FAILED_LOGIN", "192.168.1.15", 5, logon_type=3),
+        create_event("FAILED_LOGIN", "192.168.1.15", 10, logon_type=3),
+        create_event("FAILED_LOGIN", "192.168.1.15", 15, logon_type=3),
+        create_event("FAILED_LOGIN", "192.168.1.15", 20, logon_type=3)
+    ]
+
+    alerts = detect_rdp_brute_force(events)
+
+    assert alerts == []
+
+def test_no_rdp_brute_force_below_threshold():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.15", 0, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.15", 5, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.15", 10, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.15", 15, logon_type=10)
+    ]
+
+    alerts = detect_rdp_brute_force(events)
+
+    assert alerts == []
+
+def test_regular_brute_force_ignores_rdp_events():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.50", 0, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.50", 5, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.50", 10, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.50", 15, logon_type=10),
+        create_event("FAILED_LOGIN", "192.168.1.50", 20, logon_type=10)
+    ]
+
+    alerts = detect_brute_force(events)
+
+    assert alerts == []

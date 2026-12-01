@@ -7,16 +7,20 @@ LOG_PATTERN = re.compile(
     r"(?P<event>FAILED_LOGIN|SUCCESS_LOGIN) "
     r"user=(?P<user>\S+) "
     r"ip=(?P<ip>\d{1,3}(?:\.\d{1,3}){3})"
+    r"(?: logon_type=(?P<logon_type>\d+))?"
 )
 
 
 def parse_log_line(line: str):
-    match = LOG_PATTERN.match(line.strip())
+    line = line.strip().lstrip("\ufeff")
+    match = LOG_PATTERN.match(line)
 
     if not match:
         return None
 
     data = match.groupdict()
+    if data["logon_type"] is not None:
+        data["logon_type"] = int(data["logon_type"])
     try:
         ip_obj = ipaddress.ip_address(data["ip"])
     except ValueError:

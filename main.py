@@ -6,7 +6,8 @@ from detector import (
     detect_brute_force,
     detect_success_after_failures,
     detect_password_spraying,
-    detect_multiple_ips_for_user
+    detect_multiple_ips_for_user,
+    detect_rdp_brute_force
 )
 from reporter import save_report, save_txt_report
 
@@ -105,9 +106,16 @@ def main():
         window_minutes=args.window
     )
 
+    rdp_alerts = detect_rdp_brute_force(
+        events,
+        threshold=args.threshold,
+        window_minutes=args.window
+    )
+
     alerts.extend(success_alerts)
     alerts.extend(spraying_alerts)
     alerts.extend(multiple_ip_alerts)
+    alerts.extend(rdp_alerts)
 
     print("\n========== SECURITY ALERTS ==========")
 
@@ -115,11 +123,13 @@ def main():
         "BRUTE_FORCE": "Possible Brute Force",
         "SUCCESS_AFTER_FAILURES": "Successful Login After Multiple Failures",
         "PASSWORD_SPRAYING": "Possible Password Spraying",
-        "MULTIPLE_IPS_FOR_USER": "User Login From Multiple IPs"
+        "MULTIPLE_IPS_FOR_USER": "User Login From Multiple IPs",
+        "RDP_BRUTE_FORCE": "Possible RDP Brute Force"
     }
 
     severity_levels = {
         "BRUTE_FORCE": "MEDIUM",
+        "RDP_BRUTE_FORCE": "MEDIUM",
         "SUCCESS_AFTER_FAILURES": "HIGH",
         "PASSWORD_SPRAYING": "HIGH",
         "MULTIPLE_IPS_FOR_USER": "MEDIUM"

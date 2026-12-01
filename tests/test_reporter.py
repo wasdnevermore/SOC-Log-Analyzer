@@ -141,3 +141,25 @@ def test_txt_report_includes_severity(tmp_path):
 
     assert "Severity: MEDIUM" in report
     assert "Type: BRUTE_FORCE" in report
+
+def test_txt_report_includes_rdp_description(tmp_path):
+    events = []
+
+    alerts = [
+        {
+            "type": "RDP_BRUTE_FORCE",
+            "ip": "192.168.1.50",
+            "user": "admin",
+            "attempts": 5,
+            "severity": "MEDIUM"
+        }
+    ]
+
+    output_path = tmp_path / "rdp_report.txt"
+
+    save_txt_report(events, alerts, str(output_path))
+
+    report = output_path.read_text(encoding="utf-8")
+
+    assert "Type: RDP_BRUTE_FORCE" in report
+    assert "Description: Multiple failed Remote Desktop login attempts detected." in report

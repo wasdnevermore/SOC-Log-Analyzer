@@ -51,7 +51,8 @@ def save_txt_report(events, alerts, output_path="reports/report.txt"):
         "BRUTE_FORCE": "Multiple failed login attempts detected.",
         "SUCCESS_AFTER_FAILURES": "Successful login after multiple failed attempts.",
         "PASSWORD_SPRAYING": "Possible password spraying attack detected.",
-        "MULTIPLE_IPS_FOR_USER": "User login detected from multiple IP addresses."
+        "MULTIPLE_IPS_FOR_USER": "User login detected from multiple IP addresses.",
+        "RDP_BRUTE_FORCE": "Multiple failed Remote Desktop login attempts detected."
     }
 
     successful = sum(

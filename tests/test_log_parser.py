@@ -20,7 +20,7 @@ def test_parse_valid_log():
     assert result["ip"] == "192.168.1.15"
     assert result["ip_version"] == 4
     assert result["is_private"] is True
-
+    assert result["logon_type"] is None
 
 def test_parse_invalid_log():
     line = "THIS IS NOT A VALID LOG"
@@ -48,3 +48,30 @@ def test_parse_public_ip():
     assert result["ip_version"] == 4
     assert result["is_private"] is False
 
+def test_parse_log_with_logon_type():
+    line = (
+        "2026-12-01 09:00:01 "
+        "FAILED_LOGIN user=admin "
+        "ip=192.168.1.15 logon_type=10"
+    )
+
+    result = parse_log_line(line)
+
+    assert result is not None
+    assert result["event"] == "FAILED_LOGIN"
+    assert result["user"] == "admin"
+    assert result["ip"] == "192.168.1.15"
+    assert result["logon_type"] == 10
+
+def test_parse_log_with_utf8_bom():
+    line = (
+        "\ufeff2026-12-01 09:00:01 "
+        "FAILED_LOGIN user=admin "
+        "ip=192.168.1.15 logon_type=10"
+    )
+
+    result = parse_log_line(line)
+
+    assert result is not None
+    assert result["event"] == "FAILED_LOGIN"
+    assert result["logon_type"] == 10
