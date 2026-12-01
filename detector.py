@@ -51,6 +51,7 @@ def detect_success_after_failures(events, threshold=3, window_minutes=5):
             continue
 
         ip = success["ip"]
+        user = success["user"]
         success_time = success["timestamp"]
 
         previous_failures = [
@@ -59,6 +60,7 @@ def detect_success_after_failures(events, threshold=3, window_minutes=5):
             if (
                 event["event"] == "FAILED_LOGIN"
                 and event["ip"] == ip
+                and event["user"] == user
                 and 0 <= (success_time - event["timestamp"]).total_seconds()
                 <= window_minutes * 60
             )

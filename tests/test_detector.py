@@ -116,6 +116,18 @@ def test_success_after_failures_different_ips():
 
     assert alerts == []
 
+def test_success_after_failures_different_users():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.15", 0, user="admin"),
+        create_event("FAILED_LOGIN", "192.168.1.15", 5, user="admin"),
+        create_event("FAILED_LOGIN", "192.168.1.15", 10, user="admin"),
+        create_event("SUCCESS_LOGIN", "192.168.1.15", 15, user="guest"),
+    ]
+
+    alerts = detect_success_after_failures(events)
+
+    assert alerts == []
+
 
 def test_detect_password_spraying():
     events = [
