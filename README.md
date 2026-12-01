@@ -1,81 +1,70 @@
 # SOC Log Analyzer
 
-A Python-based authentication log analysis tool designed to identify suspicious login activity and detect common authentication attacks.
+A Python-based security log analysis tool designed to detect suspicious authentication activity and generate structured security alerts.
 
-This project was developed as a cybersecurity learning project focused on basic SOC L1 detection techniques.
+This project was developed as a practical portfolio project to demonstrate foundational SOC Analyst skills, including log parsing, detection logic, event correlation, alert severity classification, automated testing, and incident investigation.
 
-## Features
+## Project Overview
 
-- Parses authentication log files.
-- Validates IP addresses using Python's `ipaddress` module.
-- Identifies private and public IP addresses.
-- Detects brute-force login attempts.
-- Detects successful logins after multiple failed attempts.
-- Detects password spraying activity.
-- Detects successful logins from multiple IP addresses for the same user.
-- Detects RDP brute-force attempts using Windows Logon Type 10.
-- Supports optional `logon_type` fields in log entries.
-- Handles UTF-8 BOM encoded log files.
-- Uses configurable detection thresholds and time windows.
-- Assigns severity levels to security alerts.
-- Generates JSON and human-readable TXT reports.
-- Handles invalid log entries and file errors.
-- Includes automated tests with pytest.
+SOC analysts monitor authentication events to identify suspicious activity that may indicate brute-force attacks, password spraying, or compromised accounts.
+
+SOC Log Analyzer processes normalized authentication logs, applies detection rules, and generates alerts in the console, JSON, and TXT formats.
 
 ## Detection Capabilities
 
-### 1. Brute Force Detection
+The analyzer currently supports five detection rules:
 
-Identifies repeated failed login attempts targeting the same user account from the same IP address within a configurable time window.
+| Detection Rule | Description | Severity |
+|---|---|---|
+| Brute Force | Detects repeated failed login attempts against the same account from the same IP address. | MEDIUM |
+| Success After Failures | Detects a successful login following multiple failed attempts from the same IP address and for the same user. | HIGH |
+| Password Spraying | Detects failed login attempts against multiple accounts from the same IP address. | HIGH |
+| Multiple IPs for One User | Detects successful logins for the same account from multiple IP addresses within a specified time window. | MEDIUM |
+| RDP Brute Force | Detects repeated failed Remote Desktop login attempts using Windows Logon Type 10. | MEDIUM |
 
-RDP Logon Type 10 events are excluded from this rule and handled by a dedicated RDP detector.
+Severity levels are configurable in the application and represent the project's educational detection policy. An alert does not automatically confirm a successful compromise.
 
-### 2. Successful Login After Multiple Failures
+## Technical Features
 
-Detects successful authentication events following multiple failed login attempts from the same IP address and for the same user within a configurable time window.
-
-### 3. Password Spraying Detection
-
-Identifies failed login attempts from the same IP address targeting multiple different user accounts within a configurable time window.
-
-### 4. Multiple IPs for One User
-
-Detects successful login events for the same user account originating from multiple IP addresses within a configurable time window.
-
-### 5. RDP Brute Force Detection
-
-Identifies repeated failed Remote Desktop login attempts targeting the same user account from the same IP address.
-
-The detector filters events with `logon_type=10` and uses a configurable threshold and time window.
+- Authentication log parsing using Python regular expressions.
+- IP address validation using Python's `ipaddress` module.
+- Extraction of timestamps, usernames, event types, and IP addresses.
+- Support for optional `logon_type` fields.
+- UTF-8 BOM handling.
+- Time-window-based event correlation.
+- Detection thresholds configurable through command-line arguments.
+- Alert severity classification.
+- JSON and TXT report generation.
+- Error handling for missing files and malformed log entries.
+- Automated unit tests using `pytest`.
 
 ## Project Structure
 
 ```text
 SOC-Log-Analyzer/
-|-- main.py
-|-- log_parser.py
-|-- detector.py
-|-- reporter.py
-|-- logs/
-|   |-- auth.log
-|   |-- spraying_test.log
-|   |-- multiple_ips_test.log
-|   |-- rdp_test.log
-|-- reports/
-|-- tests/
-|   |-- test_log_parser.py
-|   |-- test_detector.py
-|   |-- test_reporter.py
-|-- README.md
-|-- .gitignore
-|-- requirements.txt
+├── main.py
+├── log_parser.py
+├── detector.py
+├── reporter.py
+├── logs/
+│   ├── auth.log
+│   ├── spraying_test.log
+│   ├── multiple_ips_test.log
+│   └── rdp_test.log
+├── reports/
+├── tests/
+│   ├── test_log_parser.py
+│   ├── test_detector.py
+│   └── test_reporter.py
+├── README.md
+├── .gitignore
+└── requirements.txt
 ```
-
-Generated reports are excluded from Git using `.gitignore`.
 
 ## Requirements
 
-- Python 3.10 or higher
+- Python 3.10 or newer
+- pip
 - pytest
 
 ## Installation
@@ -90,12 +79,12 @@ cd SOC-Log-Analyzer
 Install dependencies:
 
 ```bash
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
 ## Usage
 
-Run the analyzer with default settings:
+Run the analyzer with the default log file:
 
 ```bash
 python main.py
@@ -107,25 +96,25 @@ Specify a custom log file:
 python main.py --log logs/auth.log
 ```
 
-Configure detection threshold and time window:
+Configure the brute-force detection threshold and time window:
 
 ```bash
-python main.py --threshold 3 --window 10
+python main.py --threshold 5 --window 5
 ```
 
-Configure the threshold for multiple IP detection:
+Configure the multiple-IP detection threshold:
 
 ```bash
-python main.py --ip-threshold 4
+python main.py --ip-threshold 3
 ```
 
-Specify custom report paths:
+Generate JSON and TXT reports:
 
 ```bash
-python main.py --json-report reports/test.json --txt-report reports/test.txt
+python main.py --log logs/auth.log --json-report reports/report.json --txt-report reports/report.txt
 ```
 
-View all available command-line options:
+Display available command-line options:
 
 ```bash
 python main.py --help
@@ -133,65 +122,99 @@ python main.py --help
 
 ## Log Format
 
-The analyzer currently processes normalized text-based authentication logs.
+The analyzer currently expects normalized authentication logs in the following format:
 
-Example:
+```text
+2026-12-01 10:00:00 FAILED_LOGIN user=admin ip=192.168.1.50
+2026-12-01 10:00:05 FAILED_LOGIN user=admin ip=192.168.1.50
+2026-12-01 10:00:10 SUCCESS_LOGIN user=admin ip=192.168.1.50
+```
+
+For RDP-related events, an optional `logon_type` field can be included:
 
 ```text
 2026-12-01 10:00:00 FAILED_LOGIN user=admin ip=192.168.1.50 logon_type=10
 ```
 
-The `logon_type` field is optional. Log entries without this field remain supported.
+The analyzer uses Windows Logon Type 10 to identify Remote Desktop authentication events.
 
-**Important:** The project does not currently parse native Windows Event Log `.evtx` files or raw Windows Event XML. Windows events must first be converted into the supported normalized text format.
+## Example Alert
 
-## Reports
+```text
+[ALERT] [MEDIUM] Possible RDP Brute Force
 
-The analyzer generates two types of reports:
+Source IP: 192.168.1.50
+Username: admin
+Attempts: 5
+First seen: 2026-12-01 10:00:00
+Last seen: 2026-12-01 10:00:20
+```
 
-- **JSON report** — structured analysis summary and security alerts, suitable for further processing.
-- **TXT report** — human-readable summary containing detected alerts, descriptions, and severity levels.
+## Testing
 
-## Severity Levels
+The project includes automated unit tests for:
 
-The analyzer assigns basic severity levels to detected alerts:
+- Log parsing and IP validation.
+- Brute-force detection.
+- Password spraying detection.
+- Successful login after failed attempts.
+- Multiple IP addresses associated with one user.
+- RDP brute-force detection.
+- JSON and TXT report generation.
 
-| Alert Type | Severity |
-|---|---|
-| Brute Force | MEDIUM |
-| Successful Login After Failures | HIGH |
-| Password Spraying | HIGH |
-| Multiple IPs for One User | MEDIUM |
-| RDP Brute Force | MEDIUM |
-
-These severity levels are simplified educational classifications. In a real SOC environment, severity should also depend on account privileges, asset criticality, and incident context.
-
-## Running Tests
-
-Run the automated test suite:
+Run all tests:
 
 ```bash
 python -m pytest -v
 ```
 
-The current test suite contains 31 automated tests covering log parsing, detection rules, and report generation.
+**Current test status: 31 passed.**
 
-## Technologies
+## Limitations
 
-- Python
-- Regular expressions
-- `ipaddress`
-- `argparse`
-- `collections.defaultdict`
-- pytest
-- JSON
+This is an educational log analysis project and is not a production SIEM solution.
 
-## Project Status
+Current limitations:
 
-The project currently includes five authentication detection rules, log parsing, IP validation, severity classification, JSON and TXT report generation, and automated tests.
+- The analyzer processes normalized text logs rather than native Windows Event Log files.
+- Native `.evtx` files and raw Windows Event XML are not currently supported.
+- Windows events must be converted into the expected normalized log format before analysis.
+- Detection rules use predefined thresholds and time windows.
+- Alerts require manual investigation and contextual validation.
+- The tool does not provide real-time log collection or centralized monitoring.
 
-This is an educational portfolio project and is not intended to replace a production SIEM solution.
+## Future Improvements
+
+Planned improvements include:
+
+- Native Windows Event Log collection and parsing.
+- Integration with Wazuh or Splunk.
+- MITRE ATT&CK technique mapping.
+- Additional detection rules.
+- Improved alert context and false-positive handling.
+- More realistic Windows authentication log datasets.
+
+## Skills Demonstrated
+
+- Python programming
+- Security log analysis
+- Authentication event investigation
+- Brute-force and password-spraying detection
+- IP address analysis
+- Time-based event correlation
+- Detection engineering fundamentals
+- JSON and TXT reporting
+- Unit testing with pytest
+- Git and GitHub
 
 ## Disclaimer
 
-This tool is intended for educational purposes and authorized security monitoring only.
+This project is intended for educational purposes and defensive security analysis only.
+
+All included log files are synthetic test data. No real user credentials or private authentication data are included.
+
+---
+
+**Author:** [wasdnevermore](https://github.com/wasdnevermore)
+
+**Repository:** [SOC Log Analyzer](https://github.com/wasdnevermore/SOC-Log-Analyzer)
