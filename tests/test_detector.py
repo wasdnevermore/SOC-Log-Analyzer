@@ -2,16 +2,19 @@ from datetime import datetime, timedelta
 
 from detector import (
     detect_brute_force,
-    detect_success_after_failures
+    detect_success_after_failures,
+    detect_password_spraying,
+    detect_multiple_ips_for_user
 )
 
 
-def create_event(event_type, ip, seconds):
+
+def create_event(event_type, ip, seconds, user="admin"):
     return {
         "timestamp": datetime(2026, 12, 1, 9, 0, 0)
         + timedelta(seconds=seconds),
         "event": event_type,
-        "user": "admin",
+        "user": user,
         "ip": ip
     }
 
@@ -112,3 +115,129 @@ def test_success_after_failures_different_ips():
     alerts = detect_success_after_failures(events)
 
     assert alerts == []
+
+
+def test_detect_password_spraying():
+    events = [
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "admin",
+            "timestamp": datetime(2025, 1, 1, 10, 0)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "john",
+            "timestamp": datetime(2025, 1, 1, 10, 1)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "maria",
+            "timestamp": datetime(2025, 1, 1, 10, 2)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "alex",
+            "timestamp": datetime(2025, 1, 1, 10, 3)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "david",
+            "timestamp": datetime(2025, 1, 1, 10, 4)
+        }
+    ]
+
+    alerts = detect_password_spraying(events)
+
+    assert len(alerts) == 1
+    assert alerts[0]["type"] == "PASSWORD_SPRAYING"
+    assert alerts[0]["unique_users"] == 5
+    assert alerts[0]["attempts"] == 5
+
+
+def test_no_password_spraying():
+    events = [
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "admin",
+            "timestamp": datetime(2025, 1, 1, 10, 0)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "john",
+            "timestamp": datetime(2025, 1, 1, 10, 1)
+        },
+        {
+            "event": "FAILED_LOGIN",
+            "ip": "192.168.1.100",
+            "user": "maria",
+            "timestamp": datetime(2025, 1, 1, 10, 2)
+        }
+    ]
+
+    alerts = detect_password_spraying(events)
+
+    assert alerts == []
+
+
+def test_detect_multiple_ips_for_user():
+    events = [
+        create_event("SUCCESS_LOGIN", "192.168.1.10", 0, user="john"),
+        create_event("SUCCESS_LOGIN", "192.168.1.20", 30, user="john"),
+        create_event("SUCCESS_LOGIN", "192.168.1.30", 60, user="john")
+    ]
+
+    alerts = detect_multiple_ips_for_user(events)
+
+    assert len(alerts) == 1
+    assert alerts[0]["type"] == "MULTIPLE_IPS_FOR_USER"
+    assert alerts[0]["user"] == "john"
+    assert alerts[0]["unique_ips"] == 3
+
+
+def test_no_multiple_ips_for_user():
+    events = [
+        create_event("SUCCESS_LOGIN", "192.168.1.10", 0, user="john"),
+        create_event("SUCCESS_LOGIN", "192.168.1.20", 30, user="john")
+    ]
+
+    alerts = detect_multiple_ips_for_user(events)
+
+    assert alerts == []
+
+
+def test_no_brute_force_for_different_users():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.100", 0, user="admin"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 5, user="john"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 10, user="maria"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 15, user="alex"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 20, user="david")
+    ]
+
+    alerts = detect_brute_force(events)
+
+    assert alerts == []
+
+
+def test_password_spraying_not_detected_as_brute_force():
+    events = [
+        create_event("FAILED_LOGIN", "192.168.1.100", 0, user="admin"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 5, user="john"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 10, user="maria"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 15, user="alex"),
+        create_event("FAILED_LOGIN", "192.168.1.100", 20, user="david")
+    ]
+
+    brute_force_alerts = detect_brute_force(events)
+    spraying_alerts = detect_password_spraying(events)
+
+    assert brute_force_alerts == []
+    assert len(spraying_alerts) == 1
+    assert spraying_alerts[0]["type"] == "PASSWORD_SPRAYING"

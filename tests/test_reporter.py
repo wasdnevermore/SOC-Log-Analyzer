@@ -1,4 +1,3 @@
-
 import json
 
 from reporter import save_report
@@ -70,7 +69,10 @@ def test_save_txt_report(tmp_path):
 from reporter import save_report
 
 
-def test_save_report_handles_os_error(tmp_path, capsys):
+
+def test_save_report_handles_os_error(tmp_path, capsys, monkeypatch):
+    import reporter
+
     events = []
     alerts = []
 
@@ -79,8 +81,11 @@ def test_save_report_handles_os_error(tmp_path, capsys):
     def raise_os_error(path):
         raise OSError("Permission denied")
 
-    import reporter
-    reporter.prepare_output_directory = raise_os_error
+    monkeypatch.setattr(
+        reporter,
+        "prepare_output_directory",
+        raise_os_error
+    )
 
     save_report(events, alerts, str(output_path))
 
@@ -88,6 +93,7 @@ def test_save_report_handles_os_error(tmp_path, capsys):
 
     assert "[ERROR] Failed to save JSON report" in captured.out
     assert "Permission denied" in captured.out
+
 
 
 def test_save_txt_report_handles_os_error(tmp_path, capsys, monkeypatch):
@@ -113,3 +119,25 @@ def test_save_txt_report_handles_os_error(tmp_path, capsys, monkeypatch):
 
     assert "[ERROR] Failed to save TXT report" in captured.out
     assert "Permission denied" in captured.out
+
+
+def test_txt_report_includes_severity(tmp_path):
+    events = []
+
+    alerts = [
+        {
+            "type": "BRUTE_FORCE",
+            "ip": "192.168.1.15",
+            "attempts": 5,
+            "severity": "MEDIUM"
+        }
+    ]
+
+    output_path = tmp_path / "report.txt"
+
+    save_txt_report(events, alerts, str(output_path))
+
+    report = output_path.read_text(encoding="utf-8")
+
+    assert "Severity: MEDIUM" in report
+    assert "Type: BRUTE_FORCE" in report

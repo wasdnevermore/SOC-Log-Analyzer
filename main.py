@@ -2,7 +2,12 @@
 import argparse
 
 from log_parser import load_logs
-from detector import detect_brute_force, detect_success_after_failures
+from detector import (
+    detect_brute_force,
+    detect_success_after_failures,
+    detect_password_spraying,
+    detect_multiple_ips_for_user
+)
 from reporter import save_report, save_txt_report
 
 
@@ -22,7 +27,7 @@ def main():
         type=int,
         default=5,
         choices=range(1, 101),
-        help="Number of failed login attempts to detect brute force (1-100)"
+        help="Detection threshold for failed login attempts and Password Spraying"
     )
 
     parser.add_argument(
@@ -30,7 +35,15 @@ def main():
         type=int,
         default=5,
         choices=range(1, 61),
-        help="Time window in minutes for brute force detection (1-60)"
+        help="Time window in minutes"
+    )
+
+    parser.add_argument(
+        "--ip-threshold",
+        type=int,
+        default=3,
+        choices=range(2, 101),
+        help="Minimum number of unique IPs for one user"
     )
 
     parser.add_argument(
@@ -80,9 +93,37 @@ def main():
         window_minutes=args.window
     )
 
+    spraying_alerts = detect_password_spraying(
+        events,
+        threshold=args.threshold,
+        window_minutes=args.window
+    )
+
+    multiple_ip_alerts = detect_multiple_ips_for_user(
+        events,
+        threshold=args.ip_threshold,
+        window_minutes=args.window
+    )
+
     alerts.extend(success_alerts)
+    alerts.extend(spraying_alerts)
+    alerts.extend(multiple_ip_alerts)
 
     print("\n========== SECURITY ALERTS ==========")
+
+    alert_descriptions = {
+        "BRUTE_FORCE": "Possible Brute Force",
+        "SUCCESS_AFTER_FAILURES": "Successful Login After Multiple Failures",
+        "PASSWORD_SPRAYING": "Possible Password Spraying",
+        "MULTIPLE_IPS_FOR_USER": "User Login From Multiple IPs"
+    }
+
+    severity_levels = {
+        "BRUTE_FORCE": "MEDIUM",
+        "SUCCESS_AFTER_FAILURES": "HIGH",
+        "PASSWORD_SPRAYING": "HIGH",
+        "MULTIPLE_IPS_FOR_USER": "MEDIUM"
+    }
 
     if not alerts:
         print("No suspicious activity detected.")
@@ -95,20 +136,44 @@ def main():
     print(f"Private IP events: {private_ips}")
 
     for alert in alerts:
-        if alert["type"] == "BRUTE_FORCE":
-            description = "Possible Brute Force"
+        alert_type = alert.get("type", "UNKNOWN")
 
-        elif alert["type"] == "SUCCESS_AFTER_FAILURES":
-            description = "Successful Login After Multiple Failures"
+        description = alert_descriptions.get(
+            alert_type,
+            "Unknown Security Event"
+        )
 
-        else:
-            description = "Unknown Security Event"
+        severity = severity_levels.get(
+            alert_type,
+            "LOW"
+        )
 
-        print(f"\n[ALERT] {description}")
-        print(f"Source IP: {alert['ip']}")
-        print(f"Attempts: {alert['attempts']}")
-        print(f"First seen: {alert['first_seen']}")
-        print(f"Last seen: {alert['last_seen']}")
+        alert["severity"] = severity
+
+        print(f"\n[ALERT] [{severity}] {description}")
+
+        if "ip" in alert:
+            print(f"Source IP: {alert['ip']}")
+
+        if "user" in alert:
+            print(f"Username: {alert['user']}")
+
+        if "attempts" in alert:
+            print(f"Attempts: {alert['attempts']}")
+
+        if "first_seen" in alert:
+            print(f"First seen: {alert['first_seen']}")
+
+        if "last_seen" in alert:
+            print(f"Last seen: {alert['last_seen']}")
+
+        if alert_type == "PASSWORD_SPRAYING":
+            print(f"Unique users targeted: {alert['unique_users']}")
+            print(f"Targeted accounts: {', '.join(alert['users'])}")
+
+        elif alert_type == "MULTIPLE_IPS_FOR_USER":
+            print(f"Unique source IPs: {alert['unique_ips']}")
+            print(f"Source IP addresses: {', '.join(alert['ips'])}")
 
     save_report(events, alerts, args.json_report)
     save_txt_report(events, alerts, args.txt_report)

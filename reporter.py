@@ -1,10 +1,13 @@
+
 import json
 from datetime import datetime
 from pathlib import Path
 
+
 def prepare_output_directory(output_path):
     directory = Path(output_path).parent
     directory.mkdir(parents=True, exist_ok=True)
+
 
 def save_report(events, alerts, output_path="reports/report.json"):
     report = {
@@ -34,7 +37,7 @@ def save_report(events, alerts, output_path="reports/report.json"):
                 indent=4,
                 ensure_ascii=False,
                 default=str
-        )
+            )
 
         print(f"\n[INFO] Report saved to {output_path}")
 
@@ -42,12 +45,13 @@ def save_report(events, alerts, output_path="reports/report.json"):
         print(f"\n[ERROR] Failed to save JSON report: {error}")
 
 
-
 def save_txt_report(events, alerts, output_path="reports/report.txt"):
 
     alert_descriptions = {
         "BRUTE_FORCE": "Multiple failed login attempts detected.",
-        "SUCCESS_AFTER_FAILURES": "Successful login after multiple failed attempts."
+        "SUCCESS_AFTER_FAILURES": "Successful login after multiple failed attempts.",
+        "PASSWORD_SPRAYING": "Possible password spraying attack detected.",
+        "MULTIPLE_IPS_FOR_USER": "User login detected from multiple IP addresses."
     }
 
     successful = sum(
@@ -83,14 +87,47 @@ def save_txt_report(events, alerts, output_path="reports/report.txt"):
                 file.write("No alerts detected.\n")
 
             for alert in alerts:
-                file.write(f"Type: {alert['type']}\n")
+                alert_type = alert.get("type", "UNKNOWN")
+                severity = alert.get("severity", "LOW")
+
+                file.write(f"Type: {alert_type}\n")
+                file.write(f"Severity: {severity}\n")
+
                 file.write(
-                    f"Description: {alert_descriptions.get(alert['type'], 'Unknown alert')}\n"
+                    f"Description: {alert_descriptions.get(alert_type, 'Unknown alert')}\n"
                 )
-                file.write(f"IP: {alert['ip']}\n")
-                file.write(f"Attempts: {alert['attempts']}\n")
-                file.write(f"First seen: {alert['first_seen']}\n")
-                file.write(f"Last seen: {alert['last_seen']}\n")
+
+                if "ip" in alert:
+                    file.write(f"IP: {alert['ip']}\n")
+
+                if "user" in alert:
+                    file.write(f"Username: {alert['user']}\n")
+
+                if "ips" in alert:
+                    file.write(
+                        f"Source IPs: {', '.join(map(str, alert['ips']))}\n"
+                    )
+
+                if "users" in alert:
+                    file.write(
+                        f"Targeted accounts: {', '.join(map(str, alert['users']))}\n"
+                    )
+
+                if "unique_users" in alert:
+                    file.write(f"Unique users: {alert['unique_users']}\n")
+
+                if "unique_ips" in alert:
+                    file.write(f"Unique IPs: {alert['unique_ips']}\n")
+
+                if "attempts" in alert:
+                    file.write(f"Attempts: {alert['attempts']}\n")
+
+                if "first_seen" in alert:
+                    file.write(f"First seen: {alert['first_seen']}\n")
+
+                if "last_seen" in alert:
+                    file.write(f"Last seen: {alert['last_seen']}\n")
+
                 file.write("-" * 40 + "\n")
 
         print(f"\n[INFO] TXT report saved to {output_path}")

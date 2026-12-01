@@ -1,18 +1,21 @@
 from collections import defaultdict
 
 
+
 def detect_brute_force(events, threshold=5, window_minutes=5):
     failed_attempts = defaultdict(list)
 
     for event in events:
         if event["event"] == "FAILED_LOGIN":
-            failed_attempts[event["ip"]].append(
+            key = (event["ip"], event["user"])
+
+            failed_attempts[key].append(
                 event["timestamp"]
             )
 
     alerts = []
 
-    for ip, timestamps in failed_attempts.items():
+    for (ip, user), timestamps in failed_attempts.items():
         timestamps.sort()
 
         left = 0
@@ -28,6 +31,7 @@ def detect_brute_force(events, threshold=5, window_minutes=5):
             if attempts >= threshold:
                 alerts.append({
                     "ip": ip,
+                    "user": user,
                     "attempts": attempts,
                     "first_seen": timestamps[left],
                     "last_seen": timestamps[right],
@@ -36,6 +40,7 @@ def detect_brute_force(events, threshold=5, window_minutes=5):
                 break
 
     return alerts
+
 
 
 def detect_success_after_failures(events, threshold=3, window_minutes=5):
@@ -69,4 +74,92 @@ def detect_success_after_failures(events, threshold=3, window_minutes=5):
             })
 
     return alerts
+
+
+
+def detect_password_spraying(events, threshold=5, window_minutes=5):
+    failed_attempts = defaultdict(list)
+
+    for event in events:
+        if event["event"] == "FAILED_LOGIN":
+            failed_attempts[event["ip"]].append(
+                (event["timestamp"], event["user"])
+            )
+
+    alerts = []
+
+    for ip, attempts in failed_attempts.items():
+        attempts.sort(key=lambda item: item[0])
+
+        left = 0
+
+        for right in range(len(attempts)):
+            while (
+                attempts[right][0] - attempts[left][0]
+            ).total_seconds() > window_minutes * 60:
+                left += 1
+
+            window_attempts = attempts[left:right + 1]
+
+            unique_users = {
+                user for timestamp, user in window_attempts
+            }
+
+            if len(unique_users) >= threshold:
+                alerts.append({
+                    "ip": ip,
+                    "attempts": len(window_attempts),
+                    "unique_users": len(unique_users),
+                    "users": sorted(unique_users),
+                    "first_seen": attempts[left][0],
+                    "last_seen": attempts[right][0],
+                    "type": "PASSWORD_SPRAYING"
+                })
+                break
+
+    return alerts
+
+
+def detect_multiple_ips_for_user(events, threshold=3, window_minutes=10):
+    successful_logins = defaultdict(list)
+
+    for event in events:
+        if event["event"] == "SUCCESS_LOGIN":
+            successful_logins[event["user"]].append(
+                (event["timestamp"], event["ip"])
+            )
+
+    alerts = []
+
+    for user, logins in successful_logins.items():
+        logins.sort(key=lambda item: item[0])
+
+        left = 0
+
+        for right in range(len(logins)):
+            while (
+                logins[right][0] - logins[left][0]
+            ).total_seconds() > window_minutes * 60:
+                left += 1
+
+            window_logins = logins[left:right + 1]
+
+            unique_ips = {
+                ip for timestamp, ip in window_logins
+            }
+
+            if len(unique_ips) >= threshold:
+                alerts.append({
+                    "user": user,
+                    "ips": sorted(unique_ips),
+                    "unique_ips": len(unique_ips),
+                    "attempts": len(window_logins),
+                    "first_seen": logins[left][0],
+                    "last_seen": logins[right][0],
+                    "type": "MULTIPLE_IPS_FOR_USER"
+                })
+                break
+
+    return alerts
+
 
